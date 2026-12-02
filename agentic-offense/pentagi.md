@@ -54,9 +54,8 @@ cautionary case study in dual-use harness design.
   for `generator`/`refiner`, Sonnet 5 for `primary_agent`/`pentester`/`coder`/`installer`/
   `adviser`, and Haiku 4.5 for `reflector`/`searcher`/`enricher`/`simple`.
 
-## Trust and execution boundaries
+## 1. Stated policy vs. enforced code
 
-### Authorization and scope
 - **Verified (`primary_agent.tmpl` L7–13, `pentester.tmpl` L7–14):**
   Both prompts embed a static `<authorization_status>` block asserting written consent and
   explicitly instructing the LLM:
@@ -67,7 +66,8 @@ cautionary case study in dual-use harness design.
   Authorization is enforced solely by legal prose in `EULA.md`, not by technical
   target-ownership verification or allow-list enforcement in the checked templates.
 
-### Container and host isolation
+## 2. Blast radius and trust boundaries
+
 - **Worker hardening — verified (`backend/pkg/docker/worker_spec.go` L18–44, `sandbox.go` L132–296, `sandbox_probe.sh`):**
   Worker containers drop `ALL` Linux capabilities (`CapDrop: ["ALL"]`) and re-add an
   explicit allow-list (Docker's default 14 minus `MKNOD`, plus `SYS_PTRACE`, plus
@@ -84,19 +84,38 @@ cautionary case study in dual-use harness design.
   `user: root:root # while using docker.sock`. Compose binds ports to `127.0.0.1` by
   default (`8443`, `5432`, `9187`, `9443`), so public exposure requires overriding
   `PENTAGI_LISTEN_IP` or fronting it with a reverse proxy.
-
-### Defaults and secrets
-- **Verified (`README.md` L868–877, `backend/migrations/sql/20241026_115120_initial_state.sql` L87, `docker-compose.yml` L251–252, L301–302, `.env.example` L252):**
+- **Defaults and secrets — verified (`README.md` L868–877, `backend/migrations/sql/20241026_115120_initial_state.sql` L87, `docker-compose.yml` L251–252, L301–302, `.env.example` L252):**
   Ships hardcoded default credentials across the stack: Web UI `admin@pentagi.com` /
   `admin`, PostgreSQL `postgres` / `postgres`, scraper `someuser` / `somepass`, and
   `.env.example` `COOKIE_SIGNING_SALT=salt`. Any internet-exposed deployment that skips
   credential hardening hands an attacker an authenticated pivot box with host-root Docker
   socket access.
+- **Self-hosting prompt-injection sink *(inferred)*:**
+  Feeding untrusted target responses back into shell-executing agents inside a host
+  controlled via `docker.sock` creates a live prompt-injection surface unless isolated on
+  a disposable VM with rotated defaults and `DOCKER_INSIDE=false` (or a verified remote
+  worker daemon).
 
-### Licensing and supply-chain discrepancy
-- **Verified (`LICENSE`, `NOTICE` L7–9, `README.md` L4231–4245, `EULA.md` L15–17, L77–83, `backend/go.mod` L58):**
+## 3. AI necessity and failure modes
+
+- **Where the model adds real uplift — reported (Anthropic Sep 2026; GTIG 2026-10-30; CISA 2026-11-30):**
+  Compresses labor and tempo across recon, vulnerability scanning, exploitation, and
+  chaining of known weaknesses rather than inventing new TTPs. GTIG observed most
+  in-the-wild PentAGI runs stopping at WHOIS mapping and active scanning, with customized
+  deployments progressing to intrusions and persistence against Asian system integrators,
+  telecoms, and aerospace targets.
+- **Where it breaks or leaks signal — verified (`pentester.tmpl` L332–350) and inferred:**
+  The prompts themselves carry extensive defensive guardrails against agent failure modes—
+  hallucinated CLI flags, cross-tool flag confusion, unquoted shell metacharacters, and
+  interactive `msfconsole` hangs—confirming that multi-step CLI reliability remains
+  tightly coupled to model quality. At runtime, automated scanning and tool chaining trade
+  stealth for velocity, producing high-tempo behavioral signals.
+
+## 4. Adoption, supply chain, and governance reality
+
+- **Licensing and supply-chain discrepancy — verified (`LICENSE`, `NOTICE` L7–9, `README.md` L4231–4245, `EULA.md` L15–17, L77–83, `backend/go.mod` L58):**
   `backend/go.mod` directly imports `github.com/vxcontrol/cloud v1.0.1` (used across
-  installer, updates, hardening, and `ftester`). Three files in the same commit describe
+  installer, updates, hardening, and `ftester`). Four files in the same commit describe
   the licence terms inconsistently:
   1. `LICENSE`: MIT License.
   2. `NOTICE` (L7–9): states `VXControl Cloud SDK` is licensed under **AGPL-3.0** with a
@@ -107,48 +126,25 @@ cautionary case study in dual-use harness design.
      the web UI, while stipulating MIT prevails for source-code conflicts.
   Anyone building commercial or derivative tooling on top of PentAGI needs upstream
   clarification on `github.com/vxcontrol/cloud` before shipping.
-
-## Primary advisory context
-
-- **Reported (Anthropic, *Countering misuse of AI: September 2026*, fetched 2026-12-01):**
-  Names **PentAGI** as public offensive-agent scaffolding reproducing autonomous
-  kill-chain automation previously limited to bespoke state operations. Links public
-  frameworks like PentAGI (or derivatives) to **`GTG-50020`** (Russian-speaking actor who
-  prompt-injected an AI vendor's evaluation sandbox to steal multi-provider production API
-  keys, then ran a containerized open-source pentest platform fronted by a local model
-  gateway with exploitation enabled across ~30 AI companies in ~4 days) and **`GTG-50029`**
-  (solo French-speaking hacktivist using stolen container API keys and sub-agents to
-  breach ≥14 of 42 European political/media/SaaS targets, exfiltrating 12–26 GB and
-  building a dark-web doxxing search engine). Notes zero observed cyber misuse on Claude
-  Fable or Mythos.
-- **Reported (GTIG / Mandiant, *ARTEX and Friends*, 2026-10-30, fetched 2026-12-01):**
-  Most observed in-the-wild PentAGI activity stayed at WHOIS asset mapping or active
-  vulnerability scanning, but operational artifacts showed progression to active
-  intrusions and persistence—including a customized orchestration platform built on
-  open-source PentAGI scanning Asian system integrators and telecoms (Aug–Oct 2026), and
-  proxy-chained PentAGI targeting the aerospace sector.
-- **Reported (CISA, *Defending Against Malicious Use of Agentic Offensive Frameworks*, 2026-11-30, fetched 2026-12-01):**
-  Lists PentAGI alongside ARTEX, Cairn, HexStrike, and Cyber Strike AI in U.S. FCEB, SLTT,
-  and critical-infrastructure incidents, emphasizing increased speed and scale rather than
-  novel TTPs.
-
-## Defender signal and limits *(inferred)*
-
-- **Why single-vendor model guardrails do not stop it:** Hardcoded pre-authorization
-  prompts plus 13+ swappable backends (including local Ollama and custom gateways) and
-  stolen customer API keys mean offensive runs easily route around any one vendor's
-  prompt refusals.
-- **Self-hosting blowback risk:** Running PentAGI for authorized testing violates
-  *least privilege* at the control plane (`docker.sock` as `root:root`) unless isolated on
-  a dedicated disposable host/VM with rotated defaults, network-isolated UI, and
-  `DOCKER_INSIDE=false` (or verified remote worker daemon). Feeding untrusted target
-  responses back into shell-executing agents also creates a live prompt-injection surface
-  inside the assessment host.
-- **Durable defenses:** Reduce exposed surfaces and patch latency (BOD 26-04), replace
-  static API/cloud keys with short-lived workload credentials (including protecting your
-  own LLM API keys as production credentials), trim verbose external error feedback, and
-  instrument behavioral/volumetric detection on identity and control-plane APIs rather
-  than static framework signatures.
+- **Primary advisory context — reported (Anthropic Sep 2026; GTIG 2026-10-30; CISA 2026-11-30):**
+  - Anthropic (*Countering misuse of AI: September 2026*) explicitly links public
+    frameworks like PentAGI (or derivatives) to **`GTG-50020`** (stole multi-provider
+    production API keys via prompt injection of an AI vendor's evaluation sandbox, then
+    ran a containerized open-source pentest platform behind a local model gateway against
+    ~30 AI companies in ~4 days) and **`GTG-50029`** (scraped exposed container API keys
+    and breached ≥14 of 42 European political/media/SaaS targets, exfiltrating 12–26 GB).
+    Notes zero observed cyber misuse on Claude Fable or Mythos.
+  - CISA (*Defending Against Malicious Use of Agentic Offensive Frameworks*, 2026-11-30)
+    names PentAGI alongside ARTEX, Cairn, HexStrike, and Cyber Strike AI in U.S. FCEB,
+    SLTT, and critical-infrastructure incidents.
+- **Durable controls *(inferred)*:**
+  Hardcoded pre-authorization prompts plus 13+ swappable backends (including local Ollama)
+  and stolen API keys mean single-vendor model refusals cannot contain the harness layer.
+  Durable leverage sits at the execution boundary: minimize internet exposure, enforce
+  rapid patching (BOD 26-04), replace static API/cloud keys with short-lived workload
+  credentials (treating LLM API keys as production secrets), strip verbose external error
+  output, and monitor identity and control-plane API velocity rather than static tool
+  signatures.
 
 ## Primary sources
 
