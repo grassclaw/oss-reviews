@@ -1,13 +1,29 @@
 # oss-reviews
 
-What **grassclaw** inspects in the wild. Each entry is a dated, primary-source security
-review of an open-source tool, agent harness, or offensive/defensive framework—read from
-the source code and primary advisories rather than the marketing README.
+**Read the harness, not the README.**
+
+What **grassclaw** inspects in the wild. Each entry is a dated, commit-pinned security
+review of an open-source tool, agent harness, or offensive/defensive framework—verified
+from source code and primary advisories rather than promotional copy.
 
 The working rule is the same one behind [grassclaw/readings](https://github.com/grassclaw/readings):
-every system enforces some policy. These notes record what policy the code actually
-enforces, where its trust and execution boundaries sit, what breaks, and what signal it
-leaves for defenders.
+every system enforces some policy. These reviews record what policy the code actually
+enforces, where its real trust boundaries sit, where AI helps or breaks, and what signal
+it leaves for defenders.
+
+## The four-axis boundary audit
+
+Every review evaluates the target on the same four axes:
+
+1. **Stated policy vs. enforced code** — what the README, EULA, and docs promise versus
+   what prompts, defaults, and authorization gates actually enforce.
+2. **Blast radius and trust boundaries** — where real privileges live (`docker.sock`,
+   capabilities, network binds, default credentials, and untrusted-input-to-LLM sinks).
+3. **AI necessity and failure modes** — where the model genuinely compresses attacker or
+   defender effort, where it stalls or leaks noisy telemetry, and what breaks at runtime.
+4. **Adoption, supply chain, and governance reality** — licence contradictions, embedded
+   SDKs, credential lifecycle risk, and which defensive controls survive forks and model
+   swaps.
 
 ## Areas
 
@@ -31,20 +47,9 @@ Every claim in a review is tagged by how it was obtained:
 If an upstream repository has been taken down (as with ARTEX), the review is explicitly
 marked **advisory-only** rather than treating secondary descriptions as verified code.
 
-## Review structure
+## Review template
 
-Every entry follows [TEMPLATE.md](TEMPLATE.md):
-
-1. **Target and pin** — repository or advisory anchor, commit SHA, review date, and actual
-   licence posture (including internal contradictions).
-2. **What it actually is** — architecture, stack, and model/tool wiring verified against
-   source rather than promotional copy.
-3. **Trust and execution boundaries** — scope enforcement, authentication defaults,
-   container/host isolation, and credential handling.
-4. **In-the-wild context** — primary-source threat-intelligence and government reporting,
-   where applicable.
-5. **Defender signal and operational limits** — what breaks, what telemetry it generates,
-   and which controls remain durable as models and forks rotate.
+All entries follow [TEMPLATE.md](TEMPLATE.md).
 
 ## Companions
 
